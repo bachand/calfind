@@ -18,6 +18,20 @@ Search a saved calendar:
 swift run calfind "Alice Chen" 2026-01-01 2026-01-31 --calendar personal
 ```
 
+To search from a day through the end of its month, omit the end date and use `--through-month-end`:
+
+```sh
+swift run calfind "Alice Chen" 2026-01-15 --through-month-end --calendar personal
+```
+
+The start and end dates are inclusive. `--through-month-end` uses the calendar month of the start date, including leap years. Use either an explicit end date or `--through-month-end`, not both. You can still pass `--time-zone` to choose which local calendar day and month the dates refer to.
+
+Use `--date-only` to print one `YYYY-MM-DD` line per matching event, without its time, title, duration, or location:
+
+```sh
+swift run calfind "Alice Chen" 2026-01-01 2026-01-31 --date-only --calendar personal
+```
+
 Example output:
 
 ```text
@@ -25,7 +39,7 @@ Example output:
 2026-01-21 15:00  Project sync with Alice Chen
 ```
 
-Each match shows its start time and title. Add `--show-duration` to include the duration before the title (for example, `(1h 30m)` or `(2d)` for an all-day event). Add `--show-location` to print each event's location below its title. If nothing matches, `calfind` prints `No matching events found.`
+Each match shows its start time and title by default. Add `--show-duration` to include the duration before the title (for example, `(1h 30m)` or `(2d)` for an all-day event). Add `--show-location` to print each event's location below its title. With `--date-only`, repeated dates can appear when multiple events match on the same day. If nothing matches, `calfind` prints `No matching events found.`
 
 Dates are interpreted and results are printed in the system time zone by default.
 

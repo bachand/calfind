@@ -21,11 +21,25 @@ public struct Search: AsyncParsableCommand {
     let searchQuery: SearchQuery
     let range: ClosedRange<Date>
     let timeZone: TimeZone
+    let rangeEnd: LocalDateRangeEnd
+
+    if throughMonthEnd {
+      guard to == nil else {
+        throw ValidationError("Provide either an end date or --through-month-end, not both.")
+      }
+      rangeEnd = .endOfMonth
+    } else {
+      guard let to else {
+        throw ValidationError("Provide an end date or use --through-month-end.")
+      }
+      rangeEnd = .date(to)
+    }
+
     do {
       timeZone = try resolvedTimeZone()
       let calendar = Self.calendar(timeZone: timeZone)
       searchQuery = try SearchQuery(query)
-      range = try ClosedRange<Date>(localDateFrom: from, to: to, calendar: calendar)
+      range = try ClosedRange<Date>(localDateFrom: from, through: rangeEnd, calendar: calendar)
     } catch let error as CalfindValidationError {
       throw ValidationError(error.description)
     }
@@ -44,7 +58,7 @@ public struct Search: AsyncParsableCommand {
       Output.writeLine("No matching events found.")
       return
     }
-    let formatter = CalDavEventFormatter(timeZone: timeZone)
+    let formatter = CalDavEventFormatter(timeZone: timeZone, dateOnly: dateOnly)
     for occurrence in occurrences {
       Output.writeLine(formatter.line(for: occurrence, showingDuration: showDuration))
       if showLocation, let locationLine = formatter.locationLine(for: occurrence, showingDuration: showDuration) {
@@ -60,7 +74,9 @@ public struct Search: AsyncParsableCommand {
   @Argument(help: ArgumentHelp(stringLiteral: "Start date in YYYY-MM-DD format."))
   var from: String
   @Argument(help: ArgumentHelp(stringLiteral: "End date in YYYY-MM-DD format."))
-  var to: String
+  var to: String?
+  @Flag(name: .long, help: ArgumentHelp(stringLiteral: "Search from the start date through the last day of that month."))
+  var throughMonthEnd = false
   @Option(name: .long, help: ArgumentHelp(stringLiteral: "CalDAV calendar collection URL."))
   var caldavURL: String?
   @Option(name: .long, help: ArgumentHelp(stringLiteral: "CalDAV username."))
@@ -75,6 +91,8 @@ public struct Search: AsyncParsableCommand {
   var showLocation = false
   @Flag(name: .long, help: ArgumentHelp(stringLiteral: "Include each event's duration before its title."))
   var showDuration = false
+  @Flag(name: .long, help: ArgumentHelp(stringLiteral: "Print only each matching event's date, without its time or title."))
+  var dateOnly = false
   @Option(
     name: .long,
     help: ArgumentHelp(
@@ -115,31 +133,37 @@ private struct CalDavEventFormatter {
 
   // MARK: Lifecycle
 
-  init(timeZone: TimeZone) {
-    timedFormatter = DateFormatter()
-    timedFormatter.locale = .current
-    timedFormatter.timeZone = timeZone
-    timedFormatter.dateFormat = "yyyy-MM-dd HH:mm"
+  init(timeZone: TimeZone, dateOnly: Bool) {
+    self.dateOnly = dateOnly
+    dateFormatter = DateFormatter()
+    dateFormatter.locale = .current
+    dateFormatter.timeZone = timeZone
+    dateFormatter.dateFormat = dateOnly ? "yyyy-MM-dd" : "yyyy-MM-dd HH:mm"
   }
 
   // MARK: Internal
 
   func line(for occurrence: CalDavOccurrence, showingDuration: Bool) -> String {
+    let dateAndTime = dateFormatter.string(from: occurrence.startDate)
+    guard !dateOnly else { return dateAndTime }
+
     let title = Output.oneLine(occurrence.title ?? "(Untitled)")
-    return "\(time(for: occurrence))  \(durationText(for: occurrence, showingDuration: showingDuration))\(title)"
+    return "\(dateAndTime)  \(durationText(for: occurrence, showingDuration: showingDuration))\(title)"
   }
 
   func locationLine(for occurrence: CalDavOccurrence, showingDuration: Bool) -> String? {
+    guard !dateOnly else { return nil }
     guard let location = occurrence.location?.trimmingCharacters(in: .whitespacesAndNewlines), !location.isEmpty else {
       return nil
     }
-    let prefix = "\(time(for: occurrence))  \(durationText(for: occurrence, showingDuration: showingDuration))"
+    let prefix = "\(dateFormatter.string(from: occurrence.startDate))  \(durationText(for: occurrence, showingDuration: showingDuration))"
     return String(repeating: " ", count: prefix.count) + Output.oneLine(location)
   }
 
   // MARK: Private
 
-  private let timedFormatter: DateFormatter
+  private let dateFormatter: DateFormatter
+  private let dateOnly: Bool
 
   private static func formatDuration(_ duration: TimeInterval) -> String? {
     guard duration.isFinite, duration >= 0, duration < Double(Int.max) else {
@@ -162,10 +186,6 @@ private struct CalDavEventFormatter {
       }
     }
     return parts.isEmpty ? "0s" : parts.joined(separator: " ")
-  }
-
-  private func time(for occurrence: CalDavOccurrence) -> String {
-    timedFormatter.string(from: occurrence.startDate)
   }
 
   private func durationText(for occurrence: CalDavOccurrence, showingDuration: Bool) -> String {
