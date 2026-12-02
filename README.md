@@ -18,20 +18,6 @@ Search a saved calendar:
 swift run calfind "Alice Chen" 2026-01-01 2026-01-31 --calendar personal
 ```
 
-To search from a day through the end of its month, omit the end date and use `--through-month-end`:
-
-```sh
-swift run calfind "Alice Chen" 2026-01-15 --through-month-end --calendar personal
-```
-
-The start and end dates are inclusive. `--through-month-end` uses the calendar month of the start date, including leap years. Use either an explicit end date or `--through-month-end`, not both. You can still pass `--time-zone` to choose which local calendar day and month the dates refer to.
-
-Use `--date-only` to print one `YYYY-MM-DD` line per matching event, without its time, title, duration, or location:
-
-```sh
-swift run calfind "Alice Chen" 2026-01-01 2026-01-31 --date-only --calendar personal
-```
-
 Example output:
 
 ```text
